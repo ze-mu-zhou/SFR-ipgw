@@ -16,7 +16,10 @@ import (
 	"unicode/utf16"
 )
 
-var casKeyRE = regexp.MustCompile(`\b(?:const|let|var)\s+publicKeyStr\s*=\s*["']([A-Za-z0-9+/=]+)["']`)
+var (
+	casScriptRE = regexp.MustCompile(`/login_neu(_new)?\.js$`)
+	casKeyRE    = regexp.MustCompile(`\b(?:const|let|var)\s+publicKeyStr\s*=\s*["']([A-Za-z0-9+/=]+)["']`)
+)
 
 func readCASResponse(resp *http.Response) (string, error) {
 	defer resp.Body.Close()
@@ -94,7 +97,7 @@ func loginCAS(client *http.Client, loginURL, username, password string) error {
 	var scriptURL *url.URL
 	for _, tag := range nodes(doc, "script") {
 		src, parseErr := url.Parse(attr(tag, "src"))
-		if parseErr != nil || !strings.HasSuffix(src.Path, "/login_neu.js") {
+		if parseErr != nil || !casScriptRE.MatchString(src.Path) {
 			continue
 		}
 		candidate := base.ResolveReference(src)

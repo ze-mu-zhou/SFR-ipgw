@@ -24,10 +24,12 @@ func TestLoginCAS(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name, result, wantError string
+		scriptPath              string
 		missingKey, setCookie   bool
 		redirectStatus          int
 	}{
 		{name: "encrypted login", result: "<title>登录成功</title>", setCookie: true},
+		{name: "encrypted login with renamed script", scriptPath: "/tpass/comm/neu/js/login_neu_new.js", result: "<title>登录成功</title>", setCookie: true},
 		{name: "system message is not a ban", result: "<title>系统提示</title>", wantError: "不能据此判断账号被封"},
 		{name: "unknown page is not success", result: "<title>维护中</title>", wantError: "未取得统一认证登录凭据"},
 		{name: "missing key stops before submission", missingKey: true, wantError: "无法读取学校 RSA 公钥"},
@@ -38,6 +40,10 @@ func TestLoginCAS(t *testing.T) {
 		{name: "never replay credentials after 308", setCookie: true, redirectStatus: http.StatusPermanentRedirect, wantError: "可信站点"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			scriptPath := tc.scriptPath
+			if scriptPath == "" {
+				scriptPath = "/tpass/comm/neu/js/login_neu.js"
+			}
 			posts := 0
 			outsideRequests := 0
 			outside := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -47,7 +53,7 @@ func TestLoginCAS(t *testing.T) {
 			defer outside.Close()
 			const username, password = "20260001", "P&+空=word"
 			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path == "/tpass/comm/neu/js/login_neu.js" {
+				if r.URL.Path == scriptPath {
 					if !tc.missingKey {
 						fmt.Fprintf(w, `const publicKeyStr = "%s";`, base64.StdEncoding.EncodeToString(der))
 					}
@@ -55,7 +61,7 @@ func TestLoginCAS(t *testing.T) {
 				}
 				if r.Method == http.MethodGet {
 					http.SetCookie(w, &http.Cookie{Name: "session", Value: "test-session", Path: "/"})
-					fmt.Fprint(w, `<input value='LT-test&amp;token' name='lt'><input name="execution" value="e4s7"><input name="_eventId" value="submit"><script src='/tpass/comm/neu/js/login_neu.js?v=20260302'></script>`)
+					fmt.Fprintf(w, `<input value='LT-test&amp;token' name='lt'><input name="execution" value="e4s7"><input name="_eventId" value="submit"><script src='%s%s'></script><script src='%s?v=20260302'></script>`, outside.URL, scriptPath, scriptPath)
 					return
 				}
 				posts++
